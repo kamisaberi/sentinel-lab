@@ -7,13 +7,11 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 add_compile_options(-O3 -Wall -Wextra -pthread -march=native)
 
-# RPATH configuration
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
 set(CMAKE_INSTALL_RPATH "/usr/local/lib")
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 
-# Hardware Backend Toggles (Research Edition)
 option(ENABLE_OPENVINO "Enable Intel OpenVINO Backend (CPU/NPU)" ON)
 option(ENABLE_TENSORRT "Enable NVIDIA TensorRT Backend (GPU)" OFF)
 option(BUILD_TESTS "Build unit tests" OFF)
@@ -23,12 +21,12 @@ include_directories(
     /usr/local/include
 )
 
-# Core System & Framework Dependencies
 find_package(Threads REQUIRED)
 find_library(BPF_LIB bpf REQUIRED)
 find_library(ELF_LIB elf REQUIRED)
 find_library(XINFER_LIB xinfer REQUIRED PATHS /usr/local/lib /usr/lib)
 find_library(BLACKBOX_LIB blackbox REQUIRED PATHS /usr/local/lib /usr/lib)
+find_package(SentinelCenturyPillars QUIET PATHS /usr/local/lib/cmake/SentinelCenturyPillars)
 
 set(LAB_SOURCES
     src/main.cpp
@@ -78,7 +76,6 @@ if(ENABLE_TENSORRT)
     include_directories(${CUDA_INCLUDE_DIRS})
 endif()
 
-# Main Research Lab Daemon
 add_executable(sentinel_lab ${LAB_SOURCES})
 
 target_link_libraries(sentinel_lab PRIVATE
@@ -89,6 +86,12 @@ target_link_libraries(sentinel_lab PRIVATE
     ${XINFER_LIB}
     ${BLACKBOX_LIB}
 )
+
+if(SentinelCenturyPillars_FOUND)
+    target_link_libraries(sentinel_lab PRIVATE SentinelCenturyPillars::sentinel_century_pillars)
+    target_compile_definitions(sentinel_lab PRIVATE SENTINEL_HAS_CENTURY_PILLARS=1)
+    message(STATUS "[sentinel-lab] Linked SentinelCenturyPillars SDK (100 Pillars + 15 Frontier Contracts)")
+endif()
 
 if(ENABLE_OPENVINO)
     target_link_libraries(sentinel_lab PRIVATE openvino::runtime)
