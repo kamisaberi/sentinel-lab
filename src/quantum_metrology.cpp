@@ -1,14 +1,13 @@
 #include "sentinel_lab/quantum_metrology.hpp"
-#include <iostream>
+#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <sstream>
-#include <cmath>
-#include <algorithm>
 
 namespace sentinel::lab
 {
-
     QuantumMetrologyAuditor::QuantumMetrologyAuditor(QuantumMetrologyConfig config)
         : config_(std::move(config))
     {
@@ -67,21 +66,31 @@ namespace sentinel::lab
         uint32_t violations = 0;
 
         // 1. Quantum Spin & Primary Metrology (#060, #123, #124)
-        if (latest.nv_diamond_dephasing_delta_khz > config_.max_nv_dephasing_khz) violations++;
-        if (latest.ramsey_fringe_visibility < config_.min_ramsey_visibility) violations++;
+        if (!std::isfinite(latest.nv_diamond_dephasing_delta_khz) ||
+            latest.nv_diamond_dephasing_delta_khz > config_.max_nv_dephasing_khz) violations++;
+        if (!std::isfinite(latest.ramsey_fringe_visibility) ||
+            latest.ramsey_fringe_visibility < config_.min_ramsey_visibility) violations++;
 
         // 2. Cold Atom & Gravimetry Laplace Invariant (#321, #323, #326)
-        if (latest.odt_laser_power_stability_pct > config_.max_odt_power_drift_pct) violations++;
-        if (std::abs(latest.gravity_tensor_trace_eotvos) > config_.max_gravity_tensor_trace_e) violations++;
+        if (!std::isfinite(latest.odt_laser_power_stability_pct) ||
+            latest.odt_laser_power_stability_pct > config_.max_odt_power_drift_pct) violations++;
+        if (!std::isfinite(latest.gravity_tensor_trace_eotvos) ||
+            std::abs(latest.gravity_tensor_trace_eotvos) > config_.max_gravity_tensor_trace_e) violations++;
 
         // 3. Superconducting Tokamak Fusion Boundary Invariants (#421, #423, #424, #426)
-        if (latest.mirnov_tearing_mode_b_ratio_pct > config_.max_mirnov_tearing_ratio_pct) violations++;
-        if (latest.divertor_heat_flux_mw_m2 > config_.max_divertor_heat_flux_mw_m2) violations++;
-        if (latest.plasma_current_quench_rate_ma_s > config_.max_current_quench_ma_s) violations++;
-        if (latest.bolometer_radiated_fraction > 0.70) violations++;
+        if (!std::isfinite(latest.mirnov_tearing_mode_b_ratio_pct) ||
+            latest.mirnov_tearing_mode_b_ratio_pct > config_.max_mirnov_tearing_ratio_pct) violations++;
+        if (!std::isfinite(latest.divertor_heat_flux_mw_m2) ||
+            latest.divertor_heat_flux_mw_m2 > config_.max_divertor_heat_flux_mw_m2) violations++;
+        if (!std::isfinite(latest.plasma_current_quench_rate_ma_s) ||
+            latest.plasma_current_quench_rate_ma_s > config_.max_current_quench_ma_s) violations++;
+        if (!std::isfinite(latest.bolometer_radiated_fraction) ||
+            latest.bolometer_radiated_fraction > 0.70) violations++;
 
         m.violated_sensors_count = violations;
-        m.passed_sensors_count = m.total_quantum_sensors_audited - violations;
+        m.passed_sensors_count = (violations <= m.total_quantum_sensors_audited)
+                                     ? (m.total_quantum_sensors_audited - violations)
+                                     : 0U;
         m.quantum_or_fusion_breach = (violations > 0);
         m.valid = true;
 
@@ -90,7 +99,10 @@ namespace sentinel::lab
            << "Quantum-Metrology Invariant Report: Audited=" << m.total_quantum_sensors_audited
            << " | Passed=" << m.passed_sensors_count
            << " | Breached=" << m.violated_sensors_count
-           << " | Status: " << (!m.quantum_or_fusion_breach ? "\033[1;32m[QUANTUM COHERENCE & FUSION STABLE]\033[0m" : "\033[1;31m[DECOHERENCE / DISRUPTION BREACH]\033[0m");
+           << " | Status: "
+           << (!m.quantum_or_fusion_breach
+                   ? "\033[1;32m[QUANTUM COHERENCE & FUSION STABLE]\033[0m"
+                   : "\033[1;31m[DECOHERENCE / DISRUPTION BREACH]\033[0m");
         m.summary_report = ss.str();
 
         return m;
